@@ -87,3 +87,46 @@ test("project pages open only through unexpired links signed for that project", 
 
   for (const link of links) assert.equal((await app.request(link)).status, 200, link);
 });
+
+test("reports preserve every gate decision after the baseline changes and comment posting fails", async (t) => {
+  const { app, send, state } = await setup(t);
+  const practice = { ...violation("h3"), ruleId: "heading-order", bestPractice: true, wcag: [] };
+  const violations = [violation(), practice, ...Array.from({ length: 22 }, (_, i) => violation(".new-" + i))];
+
+  state.commentFails = true;
+  await send({ violations: [violation()] });
+
+  const result = await send({ prNumber: 2, violations });
+
+  assert.equal(result.body.newCount, 22);
+  assert.equal((await send({ prNumber: 2, violations, blockBestPractices: true })).body.newCount, 23);
+  await send({ violations });
+
+  const url = new URL(result.body.dashboardUrl);
+  const html = await (await app.request(url.pathname + url.search)).text();
+
+  assert.equal(html.match(/<td>Blocking<\/td>/g)?.length, 22);
+  assert.match(html, /Advisory<\/td><td>heading-order/);
+  assert.match(html, /Existing<\/td><td>button-name/);
+});
+
+test("resolution links to the last observation before that event, even after reopening", async (t) => {
+  const { app, send } = await setup(t);
+  const evidence = async () => (await app.request(signed(`/p/${projectId}/evidence`))).text();
+
+  await send({ violations: [violation()] });
+
+  const last = await send({ violations: [violation()] });
+
+  await send({ incomplete: [{ ruleId: "button-name", viewport: "desktop", route: "/" }] });
+  assert.match(await evidence(), /Inconclusive checks: 1/);
+  await send();
+  await send({ violations: [violation()] });
+
+  const html = await evidence();
+  const link = html.match(/href="([^"]+)">Last observed/);
+
+  assert.match(html, /resolved<\/td>\s*<td>button-name on \/ \(desktop\)\s*<code>\.old/);
+  assert.ok(link?.[1].includes(last.body.scanId));
+  assert.equal((await app.request(link[1].replaceAll("&amp;", "&"))).status, 200);
+});

@@ -31,8 +31,8 @@ export async function renderEvidence(projectId: string, q: Query = defaultQuery)
   if (!project) return null;
 
   const [stats] = await q<{ scans: string }>("select count(*) as scans from scans where project_id=$1", [projectId]);
-  const [latest] = await q<{ id: string; sha: string; ruleset: string; routes: string[]; viewports: string[]; finished_at: Date }>(
-    `select id,sha,ruleset,routes,viewports,finished_at from scans where project_id=$1
+  const [latest] = await q<{ inconclusive: number | null; id: string; sha: string; ruleset: string; routes: string[]; viewports: string[]; finished_at: Date }>(
+    `select jsonb_array_length(incomplete) as inconclusive,id,sha,ruleset,routes,viewports,finished_at from scans where project_id=$1
      and baseline_updated and pr_number is null and branch=$2 order by created_at desc,id desc limit 1`,
     [projectId, project.default_branch]
   );
@@ -40,17 +40,29 @@ export async function renderEvidence(projectId: string, q: Query = defaultQuery)
   const open = await openBaselineFingerprints(projectId, q);
   const [outside] = latest ? await q<{ n: string }>(
     `select count(*) as n from baselines where project_id=$1 and resolved_at is null
-     and (route is null or viewport is null or ruleset is null or not (route=any($2::text[]) and viewport=any($3::text[]) and ruleset=$4))`,
+     and (verified_scan_id is null or route is null or viewport is null or ruleset is null or not (route=any($2::text[]) and viewport=any($3::text[]) and ruleset=$4))`,
     [projectId, latest.routes, latest.viewports, latest.ruleset]
   ) : [{ n: String(open.size) }];
-  const events = await q<{ kind: string; occurred_at: Date; scan_id: string | null; fingerprint: string; source: string }>(
-    "select kind,occurred_at,scan_id,fingerprint,source from baseline_events where project_id=$1 order by id desc", [projectId]
+  const events = await q<{ kind: string; occurred_at: Date; scan_id: string | null; fingerprint: string; source: string;
+    rule_id: string | null; route: string | null; viewport: string | null; selector: string | null; observed_id: string | null;
+  }>(
+    `select e.kind,e.occurred_at,e.scan_id,e.fingerprint,e.source,b.rule_id,b.route,b.viewport,b.selector,
+       (select s.id from violations v join scans s on s.id=v.scan_id
+        where s.project_id=e.project_id and v.fingerprint=e.fingerprint and s.baseline_updated
+          and s.created_at <= recorded.created_at
+        order by s.created_at desc,s.id desc limit 1) as observed_id
+     from baseline_events e
+     left join baselines b on b.project_id=e.project_id and b.fingerprint=e.fingerprint
+     left join scans recorded on recorded.project_id=e.project_id and recorded.id=e.scan_id
+     where e.project_id=$1 order by e.id desc`, [projectId]
   );
   const attestations = await q<{ criterion: string; attested_by: string; attested_at: Date }>(
     "select criterion,attested_by,attested_at from attestations where project_id=$1", [projectId]
   );
   const attested = new Map(attestations.map((a) => [a.criterion, a]));
   const summary = !latest ? "No verified default-branch scan recorded. Coverage is unknown."
+    : latest.inconclusive === null ? "Legacy scan: inconclusive checks were not recorded."
+    : latest.inconclusive ? `Inconclusive checks: ${latest.inconclusive}. Automated findings: ${findings.length}. Review the scan report.`
     : findings.length ? `Automated findings present: ${findings.length}.`
       : "No automated findings in recorded coverage. This is not a conformance verdict.";
   const rows = CRITERIA.map((criterion) => {
@@ -58,6 +70,8 @@ export async function renderEvidence(projectId: string, q: Query = defaultQuery)
     const attestation = attested.get(criterion.sc);
     const status = count ? `Automated findings present: ${count}. Manual review required.`
       : criterion.automatable === "manual" ? "Manual review required."
+        : latest?.inconclusive === null ? "Legacy coverage uncertain. Manual review required."
+        : latest?.inconclusive ? "Scan includes inconclusive checks. Manual review required."
         : !latest ? "Unknown — no verified default-branch scan."
           : "No recorded automated finding for this criterion; manual review required.";
     const note = attestation ? ` Attested by ${esc(attestation.attested_by)} on ${new Date(attestation.attested_at).toISOString().slice(0, 10)} (recorded attestation; not proof for the current commit).` : " No manual attestation recorded.";
@@ -66,8 +80,12 @@ export async function renderEvidence(projectId: string, q: Query = defaultQuery)
   }).join("\n");
   const history = events.map((event) => `<tr><td>${new Date(event.occurred_at).toISOString()}</td>
     <td>${esc(event.kind)}${event.source === "legacy" ? " (imported legacy record)" : ""}</td>
-    <td><code>${esc(event.fingerprint)}</code></td><td>${event.scan_id
-      ? `<a href="/p/${esc(projectId)}/scans/${esc(event.scan_id)}">Scan report</a>` : "Legacy snapshot"}</td></tr>`).join("");
+    <td>${event.rule_id ? `${esc(event.rule_id)} on ${esc(event.route ?? "")} (${esc(event.viewport ?? "")})
+      <code>${esc(event.selector ?? "")}</code><br>` : ""}
+      <code>${esc(event.fingerprint)}</code></td><td>${event.scan_id
+      ? `<a href="/p/${esc(projectId)}/scans/${esc(event.scan_id)}">Scan report</a>` : "Legacy snapshot"}
+      ${event.kind === "resolved" && event.observed_id
+        ? ` · <a href="/p/${esc(projectId)}/scans/${esc(event.observed_id)}">Last observed</a>` : ""}</td></tr>`).join("");
 
   return pageShell(`Accessibility evidence — ${project.repo}`, `
 <h1>Accessibility evidence</h1>

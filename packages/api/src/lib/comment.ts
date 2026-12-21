@@ -16,14 +16,14 @@ export function criterionLabel(tags: string[]): string {
   for (const t of tags) if (WCAG_NAMES[t]) return WCAG_NAMES[t];
   // wcagXYZ… = major X, minor Y, criterion Z… (the third segment can be two digits, e.g. wcag2412 → 2.4.12)
   const m = tags.map((t) => /^wcag(\d)(\d)(\d{1,2})$/.exec(t)).find(Boolean);
-  return m ? `WCAG ${m[1]}.${m[2]}.${m[3]}` : "WCAG";
+  return m ? `WCAG ${m[1]}.${m[2]}.${m[3]}` : tags.length ? "WCAG" : "Best practice";
 }
 
 export function buildPrComment(newViolations: Violation[], dashboardUrl: string): string {
   const lines: string[] = [
     `## Intygy — ${newViolations.length} new accessibility violation${newViolations.length === 1 ? "" : "s"}`,
     "",
-    "These were introduced by this PR (pre-existing baseline issues don't block).",
+    "These findings are outside the current default-branch baseline.",
     "",
   ];
   for (const v of newViolations.slice(0, 20)) {
@@ -37,7 +37,7 @@ export function buildPrComment(newViolations: Violation[], dashboardUrl: string)
       ""
     );
   }
-  if (newViolations.length > 20) lines.push(`…and ${newViolations.length - 20} more in the dashboard.`);
+  if (newViolations.length > 20) lines.push(`…and ${newViolations.length - 20} more in the scan report.`);
   lines.push("", `[Full report & baseline →](${dashboardUrl})`);
   return lines.filter((l) => l !== undefined).join("\n");
 }
