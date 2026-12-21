@@ -5,7 +5,7 @@ Intygy scans your web app inside GitHub Actions. Its hosted API tracks existing 
 ```mermaid
 flowchart LR
   Workflow[Customer workflow] --> Scanner[Playwright + axe-core]
-  Scanner -->|API key + workflow token + v2 payload| API[Hono API]
+  Scanner -->|API key + workflow token + v3 payload| API[Hono API]
   API -->|verify repository and current default head| GitHub[GitHub App]
   API -->|one transaction per scan| DB[(Postgres)]
   API -->|after commit| Comment[PR comment]
@@ -35,14 +35,20 @@ The baseline is the set of open findings already recorded for a repository. The 
 
 | Scan | Result |
 | --- | --- |
-| First successful scan | Records existing findings and passes, including on a PR. A stale default-branch scan cannot establish the baseline. |
-| Subsequent PR | Fails the check if it finds any fingerprint outside the open baseline. |
-| Current default-branch head | Adds observed findings and resolves missing ones only within the route, viewport, and ruleset scanned. Unmapped legacy findings stay open. |
+| Before initialization | PRs get a report-only setup notice. Only the current default-branch head can initialize the baseline. |
+| Subsequent PR | Verify the PR head and base with GitHub and compare commits. Require the current default head as an ancestor and a current v3 baseline scan. Otherwise require a retry without assigning regressions. |
+| Current default-branch head | Adds observed findings and resolves missing ones only within the route, viewport, and ruleset scanned conclusively. Unmapped legacy findings stay open. |
 | Other branch or stale default-branch head after setup | Records the scan in history and leaves the baseline intact. |
+
+The v3 Action sends axe incomplete checks by rule, route and viewport. An
+inconclusive rule keeps all matching elements open. The 2.2 preset includes
+best practices as advisory unless `blockBestPractices: true`. Each finding
+stores its gate label at ingestion. Resolution events link to the most recent
+baseline observation at or before that event, even after reopening.
 
 ### Storage and retries
 
-1. The API validates the v2 payload, submission ID, timestamps, and coverage. Older clients receive an upgrade error.
+1. The API validates the v3 payload, submission ID, timestamps, and coverage. Version 2 submissions remain readable and cannot resolve findings. Earlier versions receive an upgrade error.
 2. It locks the project row, records receipt time, and rechecks repository ownership and installation access. The lock serializes concurrent scans, including the first baseline. It checks the current default branch and head through GitHub under the same lock for each new submission.
 3. It saves the scan, findings, baseline changes, lifecycle events, and response in one transaction. A database error or failed GitHub verification rolls back the transaction.
 4. After commit, the API attempts the PR comment once. The report remains available if posting fails.
@@ -102,7 +108,7 @@ Reopening never deletes prior resolution history. Legacy first-seen and last-res
 dates are imported with a legacy label; earlier overwritten cycles cannot be recovered.
 
 For existing databases, stop the API and apply `db/migrations/001-flow-integrity.sql`
-before deploying the updated API and Action together. See `INSTALL.md` for rollout and
+then `db/migrations/002-gate-evidence.sql` before deploying the updated API and Action together. See `INSTALL.md` for rollout and
 backup instructions. Fresh installations apply `db/schema.sql`.
 
 ## Verification
@@ -126,7 +132,7 @@ For a locally installed Chrome, `INTYGY_TEST_BROWSER_CHANNEL=chrome pnpm test` r
 browser tests without downloading Chromium. Live GitHub App permissions, real preview
 deployments, and hosted ingestion still require separate end-to-end acceptance:
 
-1. Install the App, retrieve the project key, and run an initial scan (green).
+1. Install the App, retrieve the project key, and scan the current default branch (green).
 2. Add an inaccessible element in a PR (red, complete scan report, best-effort comment).
 3. Fix the PR finding and confirm the check clears. Separately, fix an open baseline finding and verify the matching default-branch scan records its resolution.
 4. Remove a scanned route and confirm its old findings remain open/outside coverage.

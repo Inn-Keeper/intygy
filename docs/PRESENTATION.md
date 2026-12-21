@@ -39,9 +39,9 @@ Trace one image through all three stages. For a review of a PR, the page should 
 
 ## 07–10 min · Why the first check can pass
 
-The first successful scan establishes the set of findings the team already knows about.
+The first verified default-branch scan establishes the set of findings the team already knows about.
 
-- **First scan** — Existing findings enter the baseline. The check passes.
+- **First current default-branch scan** — Existing findings enter the baseline. The check passes.
 - **Later PR** — A new fingerprint fails the check. GitHub blocks merging when the team requires that check.
 - **Default branch** — A verified scan of the current head updates the baseline and records fixes within the coverage scanned.
 
@@ -73,7 +73,7 @@ Illustrative scenario · A finding is open on /checkout at the mobile viewport.
 
 **Presenter notes**
 
-Read each run in order and invite a show of hands after each one. In A, the team has no fresh checkout evidence. In B, the route matches but the viewport differs. C is the first run with matching route, viewport and ruleset, so the missing finding can resolve. Ask what happens if C runs against a stale commit. Its result goes into history and the current baseline stays intact. This exercise is illustrative, separate from the recorded PR.
+Read each run in order and invite a show of hands after each one. In A, the team has no fresh checkout evidence. In B, the route matches but the viewport differs. C is the first run with conclusive matching route, viewport and ruleset, so the missing finding can resolve. Ask what happens if C runs against a stale commit. Its result goes into history and the current baseline stays intact. This exercise is illustrative, separate from the recorded PR.
 
 ## 16–19 min · What can we tell a customer?
 

@@ -8,11 +8,11 @@ record of findings, scan coverage, and fixes.
 ## How it works
 
 1. The Action scans configured routes and viewports with Playwright and axe-core. The
-   first successful scan establishes a baseline and passes even when it finds existing issues.
-2. On subsequent same-repository PRs, new findings fail the check. Make the check required
+   first verified default-branch head scan establishes the baseline. Earlier PRs are report-only.
+2. Up-to-date same-repository PRs fail on new WCAG findings. Best practices are advisory by default. Stale PRs require an update and rerun. Make the check required
    in GitHub to block merging. The GitHub App can post the affected elements and fix guidance.
 3. A scan of the current default-branch commit updates the baseline. An open finding
-   resolves when the scan covers the same route, viewport, and ruleset and the finding is gone. The HTML evidence dossier shows coverage,
+   resolves when the scan conclusively covers the same route, viewport, and ruleset and the finding is gone. The HTML evidence dossier shows coverage,
    dated issue history, and a partial register of 15 criteria for accessibility review.
 
 Automated checks cover part of WCAG. Assessing WCAG or EN 301 549 conformance also

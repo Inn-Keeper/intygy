@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — 2026-12-21
+
+### Added
+
+- Persisted gate labels, inconclusive checks and links from resolutions to the last observed finding. Existing installations require migration 002 and a v3 default-branch scan.
+
+### Changed
+
+- Only current default-branch scans establish the baseline. Stale PR comparisons require a rerun. Best practices are advisory unless explicitly enabled.
+- Linked the Intygy review checklist from the Codex and Claude project instructions.
+
+### Fixed
+
+- Keep inconclusive findings open until a matching conclusive scan.
+- Compare scan start and finish times correctly when UTC timestamps use different precision.
+
 ## Unreleased — 2026-11-24
 
 ### Fixed

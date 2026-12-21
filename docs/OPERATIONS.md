@@ -71,17 +71,24 @@ See the [architecture guide](./ARCHITECTURE.md) for scan behavior and the [insta
 ## Upgrade an existing database and Action
 
 1. Back up the database and stop the API to avoid writes during fingerprint migration.
-2. Apply `db/migrations/001-flow-integrity.sql` against that database. It is transactional
+2. Apply `db/migrations/001-flow-integrity.sql` then `db/migrations/002-gate-evidence.sql`. Both are transactional
    and safe to rerun. Fresh databases continue to use `db/schema.sql` instead.
 3. Deploy the new API, grant the App Contents read permission, and publish the rebuilt
    Action under a new release. Update customer workflows to that release together with
-   `readySelector` (and `auth.success_selector` when using login). Do not mix old Actions
-   with the version 2 API: they fail explicitly instead of changing baseline state.
+   `readySelector` (and `auth.success_selector` when using login). Version 2 scans cannot resolve debt.
+   Existing projects require a v3 default-branch scan before PR evaluation.
+   A v2 PR receives HTTP 409 when a retry is required.
 4. Retrieve rotated keys for repositories that were removed and re-added. Keys for
    continuously active installations are preserved.
 5. Run a current default-branch scan and inspect the linked report and evidence coverage.
 
-The migration maps each old fingerprint to its latest recorded first selector and keeps
+Migration 002 preserves prior default-branch observations. Historical PR-only
+findings remain visible without granting an exemption or generating a fix.
+To roll back, pause ingestion and restore the previous API and Action together.
+Retain the additive columns and scan history. Recheck the default branch before
+resuming enforcement because older versions lack inconclusive coverage guards.
+
+Migration 001 maps each old fingerprint to its latest recorded first selector and keeps
 its first-seen and last-resolution dates. The original fingerprint is retained in
 `legacy_fingerprint`; old violation rows are unchanged. Additional nodes that the old
 scanner discarded cannot be grandfathered safely and may now block PRs. Structured

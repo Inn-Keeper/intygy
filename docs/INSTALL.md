@@ -8,7 +8,7 @@ and permission to create a GitHub App.
 
 For a fresh database, apply [schema.sql](../db/schema.sql) using a direct connection.
 Use the pooled connection URL for the running API if your provider offers one.
-For an existing installation, follow the [upgrade procedure](./OPERATIONS.md#upgrade-an-existing-database-and-action).
+For an existing installation, apply migrations 001 and 002 using the [upgrade procedure](./OPERATIONS.md#upgrade-an-existing-database-and-action).
 
 ## 2. Create your GitHub App
 

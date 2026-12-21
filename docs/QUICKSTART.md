@@ -1,8 +1,8 @@
 # Try Intygy on one page of your web app
 
 Intygy opens a page in Chromium and runs automated accessibility checks. Your first
-successful scan records existing findings as a baseline and passes. On later
-pull requests, new findings fail the check. A green check covers the automated
+current default-branch scan records existing findings as a baseline and passes. On later
+up-to-date pull requests, new WCAG findings fail the check. A green check covers the automated
 checks on the pages you selected. Full WCAG or EN 301 549 conformance requires
 additional assessment.
 
@@ -111,7 +111,17 @@ with a package named `web`, reuse your CI’s pnpm setup and install steps, buil
 with `pnpm --filter web build`, and set `serve: pnpm --filter web start`.
 Match `url` to the port your start command actually uses.
 
+The `wcag22-aa` preset reports best-practice findings as advisory. Set
+`blockBestPractices: true` in `intygy.yml` to block new ones too. The full report
+labels each finding and lists inconclusive checks that need manual review.
+
 ### Verify the PR workflow
+
+Before the first default-branch scan, a setup PR produces a report and passes
+without a regression verdict. Once initialized, scan the current default branch
+and update the PR to include that commit before rerunning a stale check.
+Target the default branch and require up-to-date branches in GitHub to keep
+an earlier green check from outliving its base commit.
 
 1. Open a PR from a branch in the same repo containing just the setup files.
 2. Open **Actions → Accessibility check** for the PR. When it passes, open
@@ -137,7 +147,7 @@ secret and fail before scanning. Requiring the check can block those contributio
 3. Give the button an accessible name and push again. Confirm the check passes, then
    merge. Open the default-branch push run, select **View scan report**, and follow the dashboard link to **Export evidence dossier**.
    This run updates the baseline for the coverage it scanned. A resolution appears
-   when a previously open baseline finding disappears within that coverage. The
+   when a previously open baseline finding disappears within conclusive coverage. The
    button fixed before merge never entered the baseline.
 
 ## If the first run fails

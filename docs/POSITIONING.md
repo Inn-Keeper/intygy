@@ -12,7 +12,7 @@ scope, date, and limits of the evidence.
 
 ## Available today
 
-The first successful scan records existing findings. Later PR checks flag new findings
+The first verified default-branch scan records existing findings. Later PR checks flag new findings
 on the configured routes and viewports. Verified default-branch scans maintain the
 baseline and its dated issue history. The signed HTML dossier shows recorded coverage,
 15 criteria, and any recorded manual attestations. Automated results alone cannot
