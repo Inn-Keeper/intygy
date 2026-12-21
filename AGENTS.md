@@ -38,10 +38,10 @@ authoritative. `packages/shared` is intentionally types-only and has no
 
 ## Product invariants
 
-- The first successful scan establishes the baseline and must not block.
-- Pull-request scans compare against the open baseline and block only on new
-  violation fingerprints.
-- Default-branch scans update the baseline and record resolved violations.
+- Only a verified current default-branch scan establishes the baseline. Earlier PRs are report-only.
+- Evaluate only up-to-date PRs against a current verified baseline. Block new
+  violations, with best practices advisory unless explicitly enabled.
+- Default-branch scans update the baseline and resolve findings only within conclusive coverage.
 - Keep fingerprint behavior stable unless a migration strategy accounts for
   existing baseline rows.
 - Keep `ScanPayload` and `IngestResponse` compatible across the Action and API.
@@ -72,6 +72,9 @@ authoritative. `packages/shared` is intentionally types-only and has no
   sync.
 
 ## Verification
+
+Use [REVIEW.md](REVIEW.md) to choose the review tier, run the applicable checks
+and report verification gaps before calling a change complete.
 
 Run the narrowest relevant check while iterating, then run:
 
