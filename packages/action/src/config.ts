@@ -31,6 +31,7 @@ export const ConfigSchema = z.object({
   )).min(1),
   readySelector: z.string().min(1),
   readyTimeoutMs: z.number().int().positive().max(120_000).default(15_000),
+  blockBestPractices: z.boolean().default(false),
   ruleset: z.enum(["wcag22-aa", "wcag21-aa"]).default("wcag22-aa"),
   viewports: z.array(z.enum(["desktop", "mobile"])).min(1).default(["desktop"]),
   auth: AuthSchema.optional(),

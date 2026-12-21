@@ -8,6 +8,7 @@ const ResponseSchema = z.object({
   blocked: z.boolean(),
   dashboardUrl: z.string().url(),
   baselineUpdated: z.boolean(),
+  gate: z.enum(["setup", "retry", "evaluated", "recorded"]).optional(),
   notice: z.string().optional(),
 });
 

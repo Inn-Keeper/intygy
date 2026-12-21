@@ -22,9 +22,11 @@ async function main(): Promise<void> {
   const startedAt = new Date().toISOString();
   const target = await resolveTarget(config, sha);
   try {
-    const violations = await runScan(config, target.baseUrl);
+    const { violations, incomplete } = await runScan(config, target.baseUrl);
     const payload: ScanPayload = {
-      version: 2,
+      version: 3,
+      incomplete,
+      blockBestPractices: config.blockBestPractices,
       submissionId: randomUUID(),
       repo: `${ctx.repo.owner}/${ctx.repo.repo}`,
       sha,
@@ -46,19 +48,22 @@ async function main(): Promise<void> {
     core.summary
       .addRaw(
         `## Intygy accessibility check\n\n` +
-          `New violations: **${result.newCount}** · Baseline (tracked, non-blocking): **${result.baselineOpenCount}**\n\n` +
+          (result.notice ? result.notice + "\n\n" : "") +
+          `Blocking violations: **${result.newCount}** · Open tracked findings: **${result.baselineOpenCount}**\n\n` +
           `[View scan report](<${result.dashboardUrl}>)\n`
       );
     await core.summary.write();
 
     if (result.notice) core.warning(result.notice);
 
-    if (result.blocked) {
+    if (result.gate === "retry") {
+      core.setFailed(result.notice ?? "Update the PR and rerun the scan.");
+    } else if (result.blocked) {
       core.setFailed(
-        `${result.newCount} new accessibility violation(s) introduced. See the Intygy comment on this PR for fixes.`
+        `${result.newCount} new accessibility violation(s) outside the baseline. See the scan report for fixes.`
       );
-    } else {
-      core.info(`No new violations. Baseline open issues: ${result.baselineOpenCount}.`);
+    } else if (result.gate !== "setup" && result.gate !== "recorded") {
+      core.info(`No new blocking violations. Baseline open issues: ${result.baselineOpenCount}.`);
     }
   } finally {
     target.cleanup();

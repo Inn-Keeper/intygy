@@ -14,7 +14,10 @@ const VIEWPORTS: Record<ViewportName, { width: number; height: number }> = {
   mobile: { width: 375, height: 812 },
 };
 
+type IncompleteCheck = Pick<Violation, "ruleId" | "route" | "viewport">;
+
 interface AxeResultLike {
+  incomplete: Array<{ id: string }>;
   violations: Array<{
     id: string;
     tags: string[];
@@ -50,13 +53,14 @@ function routeIdentity(url: string): string {
   return parsed.origin + parsed.pathname.replace(/\/$/, "") + parsed.search + parsed.hash;
 }
 
-export async function runScan(config: IntygyConfig, baseUrl: string): Promise<Violation[]> {
+export async function runScan(config: IntygyConfig, baseUrl: string): Promise<{ violations: Violation[]; incomplete: IncompleteCheck[] }> {
   // Loaded lazily: playwright is external to the bundle and installed at runtime by ensureBrowser().
   const { chromium } = await import("playwright");
   const { default: axeModule } = await import("axe-core");
   const axeSource = axeModule.source;
   const browser: Browser = await chromium.launch({ headless: true });
   const violations: Violation[] = [];
+  const incomplete: IncompleteCheck[] = [];
   try {
     for (const viewport of config.viewports) {
       const context = await browser.newContext({ viewport: VIEWPORTS[viewport] });
@@ -91,9 +95,14 @@ export async function runScan(config: IntygyConfig, baseUrl: string): Promise<Vi
           RULESET_TAGS[config.ruleset]
         )) as AxeResultLike;
 
+        for (const check of result.incomplete) {
+          incomplete.push({ ruleId: check.id, route, viewport });
+        }
+
         for (const v of result.violations) {
           violations.push({
             ruleId: v.id,
+            bestPractice: v.tags.includes("best-practice"),
             wcag: v.tags.filter((t) => t.startsWith("wcag")),
             impact: v.impact,
             description: v.description,
@@ -114,5 +123,5 @@ export async function runScan(config: IntygyConfig, baseUrl: string): Promise<Vi
   } finally {
     await browser.close();
   }
-  return violations;
+  return { violations, incomplete };
 }

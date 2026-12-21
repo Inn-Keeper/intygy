@@ -53,6 +53,6 @@ test("scanner refuses HTTP errors, redirects and failed authentication, and keep
   await t.test("all seven failing buttons survive scanning", async () => {
     const result = await runScan(config(["/"], { readySelector: "#ready" }), baseUrl);
 
-    assert.equal(result.find((v) => v.ruleId === "button-name")?.nodes.length, 7);
+    assert.equal(result.violations.find((v) => v.ruleId === "button-name")?.nodes.length, 7);
   });
 });

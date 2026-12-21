@@ -15,4 +15,5 @@ readyTimeoutMs: 15000
 
 ruleset: wcag22-aa
 viewports: [desktop, mobile]
-# Baseline is always server-side: first scan establishes it; PRs block only new violations.
+# The current default branch establishes the baseline. Earlier PRs are report-only.
+blockBestPractices: false  # Set true to gate new best-practice findings too.

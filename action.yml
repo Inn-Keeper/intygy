@@ -1,5 +1,5 @@
 name: "Intygy Accessibility Check"
-description: "Scans configured routes with axe-core + Playwright and reports every failing element to Intygy. Fails on new PR findings."
+description: "Scans configured routes with axe-core + Playwright and reports every failing element to Intygy. Checks current PRs for new blocking findings and requests a rerun for stale comparisons."
 branding:
   icon: "check-circle"
   color: "green"

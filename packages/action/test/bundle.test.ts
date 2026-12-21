@@ -8,6 +8,7 @@ import { resolve, join } from "node:path";
 
 test("committed Action bundle scans a page and submits the versioned contract", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "intygy-bundle-"));
+  let retry = false;
   let submitted: any;
   let workflowToken: unknown;
   const server = createServer(async (req, res) => {
@@ -27,12 +28,13 @@ test("committed Action bundle scans a page and submits the versioned contract", 
       workflowToken = req.headers["x-intygy-workflow-token"];
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ scanId: "scan", newCount: 0, baselineOpenCount: 1, blocked: false,
-        dashboardUrl: "https://example.com/report", baselineUpdated: true }));
+        dashboardUrl: "https://example.com/report", baselineUpdated: !retry,
+        gate: retry ? "retry" : "recorded", notice: retry ? "Update the PR" : undefined }));
       return;
     }
 
     res.setHeader("content-type", "text/html");
-    res.end('<!doctype html><html lang="en"><title>Fixture</title><body><main id="ready"><h1>Ready</h1><button></button></main></body></html>');
+    res.end('<!doctype html><html lang="en"><title>Fixture</title><body><main id="ready"><h1>Ready</h1><h3>Skipped level</h3><span style="background:linear-gradient(red,blue)">Check contrast</span><button></button></main></body></html>');
   });
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -62,27 +64,45 @@ test("committed Action bundle scans a page and submits the versioned contract", 
       chromium.launch = (options) => launch({ ...options, channel: process.env.INTYGY_TEST_BROWSER_CHANNEL });
     }`);
 
-  const child = spawn(process.execPath, ["--import", bootstrap, resolve("packages/action/dist/index.js")], {
-    env: { ...process.env, "INPUT_API-KEY": "test", "INPUT_API-BASE": baseUrl, "INPUT_CONFIG-PATH": config,
-      INTYGY_SKIP_BROWSER_INSTALL: "1", GITHUB_REPOSITORY: "acme/shop", GITHUB_SHA: "abc123",
-      GITHUB_REF: "refs/heads/main", GITHUB_EVENT_PATH: event, GITHUB_STEP_SUMMARY: summary,
-      ACTIONS_ID_TOKEN_REQUEST_URL: `${baseUrl}/oidc?api-version=1`, ACTIONS_ID_TOKEN_REQUEST_TOKEN: "runner" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let output = "";
+  async function runBundle(expectedExit: number) {
+    const child = spawn(process.execPath, ["--import", bootstrap, resolve("packages/action/dist/index.js")], {
+      env: { ...process.env, "INPUT_API-KEY": "test", "INPUT_API-BASE": baseUrl, "INPUT_CONFIG-PATH": config,
+        INTYGY_SKIP_BROWSER_INSTALL: "1", GITHUB_REPOSITORY: "acme/shop", GITHUB_SHA: "abc123",
+        GITHUB_REF: "refs/heads/main", GITHUB_EVENT_PATH: event, GITHUB_STEP_SUMMARY: summary,
+        ACTIONS_ID_TOKEN_REQUEST_URL: `${baseUrl}/oidc?api-version=1`, ACTIONS_ID_TOKEN_REQUEST_TOKEN: "runner" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
 
-  child.stdout.on("data", (chunk) => { output += chunk; });
-  child.stderr.on("data", (chunk) => { output += chunk; });
+    child.stdout.on("data", (chunk) => { output += chunk; });
+    child.stderr.on("data", (chunk) => { output += chunk; });
 
-  const exitCode = await new Promise<number | null>((resolve, reject) => {
-    child.on("error", reject);
-    child.on("close", resolve);
-  });
+    const exitCode = await new Promise<number | null>((resolve, reject) => {
+      child.on("error", reject);
+      child.on("close", resolve);
+    });
 
-  assert.equal(exitCode, 0, output);
-  assert.equal(submitted.version, 2);
+    assert.equal(exitCode, expectedExit, output);
+    return output;
+  }
+
+  await runBundle(0);
+  assert.equal(submitted.version, 3);
+  assert.ok(submitted.incomplete.some((check: any) => check.ruleId === "color-contrast" && check.route === "/" && check.viewport === "desktop"));
+  assert.equal(submitted.violations.find((v: any) => v.ruleId === "heading-order").bestPractice, true);
+  assert.equal(submitted.blockBestPractices, false);
   assert.equal(workflowToken, `token-for-${baseUrl}`);
   assert.match(submitted.submissionId, /^[0-9a-f-]{36}$/);
   assert.deepEqual(submitted.viewports, ["desktop"]);
   assert.equal(submitted.violations.find((v: any) => v.ruleId === "button-name").nodes.length, 1);
+
+  retry = true;
+  await writeFile(event, JSON.stringify({ pull_request: { number: 7, head: { sha: "candidate", ref: "feature" } } }));
+
+  const output = await runBundle(1);
+
+  assert.match(output, /Update the PR/);
+  assert.doesNotMatch(output, /No new blocking violations/);
+  assert.equal(submitted.sha, "candidate");
+  assert.equal(submitted.prNumber, 7);
 });
