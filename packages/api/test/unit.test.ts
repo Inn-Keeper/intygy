@@ -57,4 +57,21 @@ test("ingest payload schema accepts a valid scan and rejects junk", () => {
   assert.equal(ScanPayloadSchema.safeParse(null).success, false);
   assert.equal(ScanPayloadSchema.safeParse({ ...valid, violations: [{ ruleId: 1 }] }).success, false);
   assert.equal(ScanPayloadSchema.safeParse({ ...valid, repo: "not-owner-slash-name" }).success, false);
+  assert.ok(ScanPayloadSchema.safeParse({ ...valid, finishedAt: "2026-07-07T10:00Z" }).success);
+
+  for (const [start, finish, expected] of [
+    ["00Z", "00.500Z", true],
+    ["00.500Z", "00Z", false],
+    ["00.5000Z", "00.5Z", true],
+    ["00.0002Z", "00.0001Z", false],
+    ["01Z", "00.999Z", false],
+  ] as const) {
+    const result = ScanPayloadSchema.safeParse({
+      ...valid,
+      startedAt: `2026-07-07T10:00:${start}`,
+      finishedAt: `2026-07-07T10:00:${finish}`,
+    });
+
+    assert.equal(result.success, expected, `${start} to ${finish}`);
+  }
 });

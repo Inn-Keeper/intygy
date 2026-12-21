@@ -12,6 +12,18 @@ const ViolationSchema = z.object({
   nodes: z.array(z.object({ selector: z.string().min(1), html: z.string().optional() })).min(1),
 });
 
+// Zod accepts UTC times with optional seconds and arbitrary fractional precision.
+// Compare fixed-width seconds and fractional digits without rounding to milliseconds.
+function timeKey(timestamp: string): string {
+  const [whole, fraction = ""] = timestamp.slice(0, -1).split(".");
+
+  let end = fraction.length;
+
+  while (end && fraction[end - 1] === "0") end--;
+
+  return whole.padEnd(19, ":00") + fraction.slice(0, end);
+}
+
 export const ScanPayloadSchema: z.ZodType<ScanPayload> = z.object({
   version: z.literal(2),
   submissionId: z.string().min(1).max(200),
@@ -26,7 +38,7 @@ export const ScanPayloadSchema: z.ZodType<ScanPayload> = z.object({
   finishedAt: z.string().datetime(),
   violations: z.array(ViolationSchema),
 }).superRefine((payload, ctx) => {
-  if (payload.finishedAt < payload.startedAt) {
+  if (timeKey(payload.finishedAt) < timeKey(payload.startedAt)) {
     ctx.addIssue({ code: "custom", message: "finishedAt precedes startedAt" });
   }
 
