@@ -27,7 +27,7 @@ export async function commentOnPr(
 }
 
 /** Repository identity is supplied by the authenticated project, never a webhook URL or payload override. */
-export const verifyRepository: VerifyRepository = async (installationId, repo) => {
+export const verifyRepository: VerifyRepository = async (installationId, repo, pull) => {
   const [owner, name] = repo.split("/");
   const octokit = await getApp().getInstallationOctokit(installationId);
   const request = { timeout: 10_000 };
@@ -36,5 +36,19 @@ export const verifyRepository: VerifyRepository = async (installationId, repo) =
     owner, repo: name, branch: repository.default_branch, request,
   });
 
-  return { defaultBranch: repository.default_branch, headSha: branch.commit.sha };
+  const current = { defaultBranch: repository.default_branch, headSha: branch.commit.sha };
+
+  if (!pull) return current;
+
+  const { data: pr } = await octokit.rest.pulls.get({ owner, repo: name, pull_number: pull.number, request });
+
+  if (pr.head.sha !== pull.sha || pr.base.ref !== current.defaultBranch || pr.base.sha !== current.headSha) {
+    return { ...current, upToDate: false };
+  }
+
+  const { data: comparison } = await octokit.rest.repos.compareCommitsWithBasehead({
+    owner, repo: name, basehead: `${current.headSha}...${pr.head.sha}`, request,
+  });
+
+  return { ...current, upToDate: comparison.status === "ahead" || comparison.status === "identical" };
 };

@@ -3,6 +3,7 @@ import type { ScanPayload } from "../../../shared/types";
 
 const ViolationSchema = z.object({
   ruleId: z.string(),
+  bestPractice: z.boolean().optional(),
   wcag: z.array(z.string()),
   impact: z.enum(["minor", "moderate", "serious", "critical"]).nullable(),
   description: z.string(),
@@ -25,7 +26,7 @@ function timeKey(timestamp: string): string {
 }
 
 export const ScanPayloadSchema: z.ZodType<ScanPayload> = z.object({
-  version: z.literal(2),
+  version: z.union([z.literal(2), z.literal(3)]),
   submissionId: z.string().min(1).max(200),
   repo: z.string().regex(/^[^/]+\/[^/]+$/, 'expected "owner/name"'),
   sha: z.string().min(1),
@@ -37,12 +38,18 @@ export const ScanPayloadSchema: z.ZodType<ScanPayload> = z.object({
   startedAt: z.string().datetime(),
   finishedAt: z.string().datetime(),
   violations: z.array(ViolationSchema),
+  incomplete: z.array(ViolationSchema.pick({ ruleId: true, route: true, viewport: true })).optional(),
+  blockBestPractices: z.boolean().optional(),
 }).superRefine((payload, ctx) => {
   if (timeKey(payload.finishedAt) < timeKey(payload.startedAt)) {
     ctx.addIssue({ code: "custom", message: "finishedAt precedes startedAt" });
   }
 
-  for (const v of payload.violations) {
+  if (payload.version === 3 && !payload.incomplete) {
+    ctx.addIssue({ code: "custom", message: "v3 requires incomplete checks" });
+  }
+
+  for (const v of [...payload.violations, ...(payload.incomplete ?? [])]) {
     if (!payload.routesScanned.includes(v.route) || !payload.viewports.includes(v.viewport)) {
       ctx.addIssue({ code: "custom", message: "violation lies outside scanned coverage" });
     }

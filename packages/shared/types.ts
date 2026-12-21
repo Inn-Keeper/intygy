@@ -11,6 +11,7 @@ export interface ViolationNode {
 
 export interface Violation {
   ruleId: string;
+  bestPractice?: boolean;
   /** WCAG tags from axe, e.g. ["wcag2aa", "wcag241"] */
   wcag: string[];
   impact: "minor" | "moderate" | "serious" | "critical" | null;
@@ -22,7 +23,10 @@ export interface Violation {
 }
 
 export interface ScanPayload {
-  version: 2;
+  version: 2 | 3;
+  /** Required in v3. A missing v2 list cannot establish conclusive coverage. */
+  incomplete?: Pick<Violation, "ruleId" | "route" | "viewport">[];
+  blockBestPractices?: boolean;
   /** Stable across transport retries; a new workflow attempt uses a new ID. */
   submissionId: string;
   /** "owner/name" */
@@ -42,7 +46,8 @@ export interface ScanPayload {
 
 export interface IngestResponse {
   scanId: string;
-  /** Violations not present in the project baseline. */
+  gate?: "setup" | "retry" | "evaluated" | "recorded";
+  /** Blocking regressions in an evaluated PR. */
   newCount: number;
   /** Open (unresolved) baseline violations. */
   baselineOpenCount: number;
@@ -50,6 +55,6 @@ export interface IngestResponse {
   blocked: boolean;
   dashboardUrl: string;
   baselineUpdated: boolean;
-  /** Explains a stale or non-default-branch scan that did not update the baseline. */
+  /** Setup, retry or coverage guidance. */
   notice?: string;
 }

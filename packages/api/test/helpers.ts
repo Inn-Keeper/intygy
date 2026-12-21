@@ -18,7 +18,7 @@ export async function setup(t: import("node:test").TestContext) {
     insert into projects(id,repo,installation_id,api_key) values('${projectId}','acme/shop',1,'key')`);
 
   const query: Query = async (sql, params) => (await db.query(sql, params)).rows as any;
-  const state = { defaultBranch: "main", headSha: "main-1", commentFails: false };
+  const state = { defaultBranch: "main", headSha: "main-1", upToDate: true, commentFails: false };
   let comments = 0;
   const app = createApp({
     query,
@@ -32,7 +32,7 @@ export async function setup(t: import("node:test").TestContext) {
   let sequence = 0;
   /** `identity` overrides what the workflow token attests; null omits the token. */
   const send = async (changes: Record<string, unknown> = {}, identity?: Record<string, unknown> | null) => {
-    const payload: Record<string, any> = { version: 2, submissionId: `run-${++sequence}`, repo: "acme/shop",
+    const payload: Record<string, any> = { version: 3, incomplete: [], submissionId: `run-${++sequence}`, repo: "acme/shop",
       sha: state.headSha, branch: state.defaultBranch, ruleset: "wcag22-aa",
       routesScanned: ["/"], viewports: ["desktop"], startedAt: "2026-11-11T10:00:00.000Z",
       finishedAt: "2026-11-11T10:01:00.000Z", violations: [], ...changes };

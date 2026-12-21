@@ -65,7 +65,7 @@ export function createApp(deps: {
     const parsed = ScanPayloadSchema.safeParse(await c.req.json().catch(() => null));
 
     if (!parsed.success) {
-      return c.json({ error: "invalid scan payload; upgrade the Intygy Action to payload version 2",
+      return c.json({ error: "invalid scan payload; upgrade the Intygy Action to payload version 3",
         issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, 400);
     }
 
