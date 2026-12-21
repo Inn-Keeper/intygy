@@ -22,9 +22,15 @@ test("legacy migration preserves known first-element debt and dates without inve
   await db.exec(migration);
   await db.exec(migration);
 
+  const gateMigration = readFileSync("db/migrations/002-gate-evidence.sql", "utf8");
+
+  await db.exec(gateMigration);
+  await db.exec(gateMigration);
+
   const [known] = (await db.query("select * from baselines where legacy_fingerprint='old-fingerprint'")).rows as any[];
 
   assert.equal(known.fingerprint, "v2:c01f69eac26249db29f2a944");
+  assert.equal(known.verified_scan_id, null);
   assert.equal(known.selector, ".old");
   assert.equal(known.first_seen.toISOString(), "2026-01-01T00:00:00.000Z");
   assert.equal(known.resolved_at.toISOString(), "2026-01-02T00:00:00.000Z");
